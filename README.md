@@ -125,8 +125,9 @@ fires. Point `bazecorCommand` at your binary if Bazecor is not on `PATH`.
 | `--tray-icon=on\|off` | Tray icon |
 | `--quit` | Quit Bazecor |
 
-A flag is only ever sent to a Bazecor that is running. Whether one is comes from
-the lock Bazecor holds in its data directory, `~/.config/Bazecor`, and the
+A flag is only ever sent to a Bazecor that is running, and only if that Bazecor
+is seen to have it (see [Requires](#requires)). Whether one is running comes
+from the lock Bazecor holds in its data directory, `~/.config/Bazecor`, and the
 settings shown come from `config.json` beside it, which the plugin reads and
 never writes. A Bazecor that keeps its data somewhere else, a Flatpak for one,
 is not seen by either.
@@ -176,9 +177,23 @@ Hyprland 0.55+ (for the Lua configuration API), and a build of Bazecor that
 works on Wayland.
 
 Every flag above is part of the pull request below, from commit `1ee1ff90`
-on. An older build has `--toggle-lens` and none of the others: it takes one of
-them for an ordinary second launch and brings up its main window instead. With
-such a build, use only the show/hide button and the window settings.
+on, and so is in the build `install-bazecor.sh` fetches. A build from before a
+flag existed takes it for an ordinary second launch and brings up its main
+window instead.
+
+So the drop-down looks at the Bazecor that is running before it offers
+anything. The flags a build reads are spelled out in its main script, which a
+packaged Bazecor keeps unpacked beside its program, and the plugin reads that
+file to see which are there:
+
+| The running Bazecor has | The drop-down offers |
+|---|---|
+| Every flag | Everything |
+| `--toggle-lens` and no more, which is the build the installer fetched before plugin 1.1.0 | Show/hide, the window settings, and a line saying how to update |
+| None of them, which is every official release so far | The window settings |
+
+Where that script cannot be found, a development run for one, everything is
+offered.
 
 ### You need my build of Bazecor, for now
 
@@ -194,6 +209,8 @@ Until that lands, install the build this plugin was tested against:
 ```bash
 ./install-bazecor.sh
 ```
+
+That is `v1.13.0-wayland.1`: Bazecor 1.13.0 with the pull request on top.
 
 The version and its SHA-256 are pinned in the installer in this
 repository, so what you end up running is fixed by a file you can read here
@@ -226,3 +243,24 @@ release notes name the exact commit the AppImage was built from.
 
 Once the PR is merged, any release containing it will do and none of this is
 needed — the plugin does not care how Bazecor got there.
+
+### Updating from the earlier build
+
+Up to version 1.0.0 the installer fetched `v1.10.0-wayland.1`, which has
+`--toggle-lens` and none of the flags the drop-down's settings need. Updating
+the plugin does not replace it, because the plugin never installs anything by
+itself. Run the installer again, then quit Bazecor from its tray menu and
+start it again:
+
+```bash
+~/.config/omarchy/plugins/io.github.jondkinney.bazecor-lens/install-bazecor.sh
+```
+
+The new AppImage goes in over the old one. A Bazecor that is running keeps
+running the build it was started from until it is quit, and the drop-down goes
+by that one.
+
+One thing does not carry over. The earlier build treated a very short hold of
+the Lens key as a tap, because the keyboard sometimes reports a press that
+way. Dygma would rather fix that in the firmware, so it was taken out of the
+pull request and is not in this build.

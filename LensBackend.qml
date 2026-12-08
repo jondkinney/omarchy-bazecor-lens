@@ -136,6 +136,9 @@ Item {
             return
         if (!/^--[a-z]+(?:-[a-z]+)*(?:=(?:on|off|[0-9]{1,3}))?$/.test(flag))
             return
+        // Only what the running build is seen to take. See flagSupport.
+        if (flag === "--toggle-lens" ? !root.canToggle : !root.canSet)
+            return
         // A newer value for a setting replaces an older one still waiting.
         // Toggles are kept: two of them are two presses.
         var name = flag.split("=")[0]
@@ -173,7 +176,12 @@ Item {
         id: statusProc
         stdout: StdioCollector {
             onStreamFinished: {
+                var was = root.bazecorRunning
                 root.bazecorRunning = text.length <= 16 && text.trim() === "running"
+                // A Bazecor that was not there a moment ago may be another
+                // build than the last one looked at.
+                if (root.bazecorRunning && !was)
+                    root.checkFlags()
                 var next = root.afterStatus
                 root.afterStatus = ""
                 if (next === "toggle")
@@ -256,6 +264,39 @@ Item {
     function quitBazecor() {
         root.sendFlag("--quit")
         root.watchForChange()
+    }
+
+    // Which of the flags above the running Bazecor takes: "all", "toggle" for
+    // --toggle-lens and no more, "none", or "unknown" when that could not be
+    // told. A build from before a flag existed takes it for an ordinary second
+    // launch and brings up its main window, so a flag it lacks is never sent
+    // to it and the drop-down leaves out what would send one. On "unknown"
+    // everything is offered. See bazecor-flags.py for how it is told.
+    //
+    // It is asked when a running Bazecor is first seen and each time the
+    // drop-down opens, and the last answer is kept while Bazecor is stopped:
+    // nothing is sent then anyway, and the next start asks again.
+    property string flagSupport: "unknown"
+    readonly property bool canToggle: flagSupport !== "none"
+    readonly property bool canSet: flagSupport === "all" || flagSupport === "unknown"
+
+    // The helper takes no arguments and answers with one word.
+    Process {
+        id: flagsProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var word = text.length <= 16 ? text.trim() : ""
+                root.flagSupport =
+                    ["all", "toggle", "none"].indexOf(word) !== -1 ? word : "unknown"
+            }
+        }
+    }
+
+    function checkFlags() {
+        if (flagsProc.running)
+            return
+        flagsProc.command = [root.flagsScript]
+        flagsProc.running = true
     }
 
     // Bazecor's settings, read from the file it keeps them in. That file is
@@ -422,6 +463,8 @@ Item {
         String(Qt.resolvedUrl("resolve-command.py")).replace(/^file:\/\//, "")
     readonly property string statusScript:
         String(Qt.resolvedUrl("bazecor-status.py")).replace(/^file:\/\//, "")
+    readonly property string flagsScript:
+        String(Qt.resolvedUrl("bazecor-flags.py")).replace(/^file:\/\//, "")
 
     function setFlag(key, value) {
         setFlagProc.command = [root.setFlagScript, key, value ? "true" : "false"]
@@ -430,5 +473,12 @@ Item {
 
     Component.onCompleted: { checkBazecor(); checkRunning() }
 
-    onWatchingChanged: if (watching) { checkBazecor(); checkRunning() }
+    onWatchingChanged: {
+        if (!watching)
+            return
+        checkBazecor()
+        checkRunning()
+        if (bazecorRunning)
+            checkFlags()
+    }
 }

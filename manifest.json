@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.jondkinney.bazecor-lens",
   "name": "Bazecor Layer Lens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Jon Kinney",
   "license": "MIT",
   "description": "Makes Bazecor's Layer Lens overlay behave like an overlay on Hyprland: floating, following you across workspaces, and bordered in your theme.",

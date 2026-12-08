@@ -18,9 +18,9 @@ import time
 import urllib.parse
 
 
-BAZECOR_VERSION = "v1.10.0-wayland.1"
-BAZECOR_ASSET = "Bazecor-1.10.0-x64.AppImage"
-BAZECOR_SHA256 = "4929784eb1874f9b758b6a02a2ede0160ad48a4058fc8addd013ded074b2933a"
+BAZECOR_VERSION = "v1.13.0-wayland.1"
+BAZECOR_ASSET = "Bazecor-1.13.0-x64.AppImage"
+BAZECOR_SHA256 = "21662dfad41f7eb784975303e37765443ba6fc275098e1fb2f05793c0ffba492"
 BAZECOR_URL = (
     "https://github.com/jondkinney/Bazecor/releases/download/"
     f"{BAZECOR_VERSION}/{BAZECOR_ASSET}"
@@ -574,6 +574,9 @@ Done.
   binary    {app_path}
   on PATH   {bin_path}
   launcher  {desktop_path}
+
+A Bazecor that was already running is still the build it was started from.
+Quit it and start it again to run this one.
 
 Layer Lens needs HID access. Start Bazecor once with the keyboard plugged in
 and accept the udev prompt, then replug the keyboard.

@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -29,6 +31,7 @@ installer = load_module("bazecor_installer", "install-bazecor.py")
 set_flag = load_module("bazecor_set_flag", "set-flag.py")
 resolver = load_module("bazecor_resolver", "resolve-command.py")
 status = load_module("bazecor_status", "bazecor-status.py")
+flags = load_module("bazecor_flags", "bazecor-flags.py")
 
 
 class InstallerTests(unittest.TestCase):
@@ -465,6 +468,121 @@ class StatusTests(unittest.TestCase):
             )
         self.assertEqual(completed.returncode, 0)
         self.assertEqual(completed.stdout, b"running\n")
+
+
+class FlagSupportTests(unittest.TestCase):
+    # What Bazecor's main script holds of the flags, by build.
+    EVERY_FLAG = b";".join([flags.TOGGLE, *flags.SETTINGS])
+    BEFORE_THE_SETTINGS = b'case "--toggle-lens":toggle();case "--hidden":'
+    BEFORE_ANY = b'if(argv.includes("--hidden"))start()'
+
+    def stand_in(self, root, script):
+        """A running program called Bazecor with that main script beside it,
+        and the lock a Bazecor would hold. Returns the profile and the process."""
+        program_dir = Path(root, "opt", "Bazecor")
+        program_dir.mkdir(parents=True)
+        program = program_dir / "Bazecor"
+        shutil.copy(shutil.which("sleep"), program)
+        program.chmod(0o700)
+        if script is not None:
+            script_path = program_dir.joinpath(*flags.MAIN_SCRIPT)
+            script_path.parent.mkdir(parents=True)
+            script_path.write_bytes(script)
+        try:
+            process = subprocess.Popen([program, "60"])
+        except OSError as err:
+            self.skipTest(f"cannot run a program from the temporary directory: {err}")
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        config_home = Path(root, "config")
+        (config_home / "Bazecor").mkdir(parents=True)
+        os.symlink(
+            f"{socket.gethostname()}-{process.pid}",
+            config_home / "Bazecor" / status.LOCK_NAME,
+        )
+        return config_home, program_dir
+
+    def answer(self, config_home, argv=("bazecor-flags.py",)):
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config_home)}),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(flags.main(list(argv)), 0)
+        return out.getvalue()
+
+    def test_the_running_build_is_told_by_its_main_script(self):
+        for script, expected in (
+            (self.EVERY_FLAG, "all\n"),
+            (self.BEFORE_THE_SETTINGS, "toggle\n"),
+            (self.BEFORE_ANY, "none\n"),
+            (b"", "none\n"),
+            (None, "unknown\n"),
+        ):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as root:
+                config_home, _ = self.stand_in(root, script)
+                self.assertEqual(self.answer(config_home), expected)
+
+    def test_one_missing_setting_flag_is_enough_to_withhold_them_all(self):
+        for missing in flags.SETTINGS:
+            script = b";".join([flags.TOGGLE, *(f for f in flags.SETTINGS if f != missing)])
+            self.assertEqual(flags.support(script), "toggle", missing)
+        self.assertEqual(flags.support(b";".join(flags.SETTINGS)), "none")
+
+    def test_no_running_bazecor_is_unknown(self):
+        with tempfile.TemporaryDirectory() as root:
+            config_home = Path(root, "config")
+            (config_home / "Bazecor").mkdir(parents=True)
+            self.assertEqual(self.answer(config_home), "unknown\n")
+
+    def test_an_oversized_script_and_a_fifo_are_unknown_without_blocking(self):
+        with tempfile.TemporaryDirectory() as root:
+            config_home, _ = self.stand_in(root, self.EVERY_FLAG)
+            with mock.patch.object(flags, "MAX_SCRIPT_BYTES", len(self.EVERY_FLAG) - 1):
+                self.assertEqual(self.answer(config_home), "unknown\n")
+            with mock.patch.object(flags, "MAX_SCRIPT_BYTES", len(self.EVERY_FLAG)):
+                self.assertEqual(self.answer(config_home), "all\n")
+        with tempfile.TemporaryDirectory() as root:
+            config_home, program_dir = self.stand_in(root, None)
+            script_path = program_dir.joinpath(*flags.MAIN_SCRIPT)
+            script_path.parent.mkdir(parents=True)
+            os.mkfifo(script_path)
+            self.assertEqual(self.answer(config_home), "unknown\n")
+
+    def test_arguments_are_unknown(self):
+        with tempfile.TemporaryDirectory() as root:
+            config_home, _ = self.stand_in(root, self.EVERY_FLAG)
+            self.assertEqual(
+                self.answer(config_home, ("bazecor-flags.py", "extra")), "unknown\n"
+            )
+
+    def test_the_script_itself_runs_says_one_word_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as root:
+            config_home, _ = self.stand_in(root, self.BEFORE_THE_SETTINGS)
+            before = sorted(path.name for path in ROOT.iterdir())
+            completed = subprocess.run(
+                [ROOT / "bazecor-flags.py"],
+                env={**os.environ, "XDG_CONFIG_HOME": str(config_home)},
+                stdout=subprocess.PIPE,
+                check=False,
+            )
+            after = sorted(path.name for path in ROOT.iterdir())
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout, b"toggle\n")
+        self.assertEqual(before, after)
+
+    def test_it_looks_for_exactly_the_flags_the_panel_sends(self):
+        # --hidden starts Bazecor and is as old as its login entry; every
+        # other flag the panel sends has to be one the check looks for, and
+        # the panel has to refuse the ones the check did not find.
+        backend = (ROOT / "LensBackend.qml").read_text()
+        sent = set(re.findall(r'"(--[a-z-]+)=?"', backend)) - {"--hidden"}
+        looked_for = {flag.decode() for flag in (flags.TOGGLE, *flags.SETTINGS)}
+        self.assertEqual(sent, looked_for)
+        self.assertIn(
+            'if (flag === "--toggle-lens" ? !root.canToggle : !root.canSet)', backend
+        )
+        self.assertIn('Qt.resolvedUrl("bazecor-flags.py")', backend)
 
 
 class FlagTests(unittest.TestCase):

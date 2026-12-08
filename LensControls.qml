@@ -35,9 +35,13 @@ Flickable {
     interactive: contentHeight > height && !timeRow.dragging && !opacityRow.dragging
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-    // Bazecor's Lens settings are offered only when there is a running Bazecor
-    // to send them to and a settings file to show their state from.
+    // Anything asked of Bazecor needs a running Bazecor to ask. Showing and
+    // hiding the overlay also needs a build with the flag for it, and the
+    // settings need a build with theirs and a settings file to show their
+    // state from.
     readonly property bool canControl: lens.bazecorFound && lens.bazecorRunning
+    readonly property bool canToggle: canControl && lens.canToggle
+    readonly property bool canSet: canControl && lens.canSet
 
     // Inline components do not see this file's ids, so each is handed the
     // view to take its colours and font from.
@@ -189,7 +193,7 @@ Flickable {
 
         // Show/hide, the thing most likely to be wanted on opening this.
         Button {
-            visible: view.canControl
+            visible: view.canToggle
             Layout.fillWidth: true
             text: view.lens.overlayVisible ? "Hide the overlay" : "Show the overlay"
             iconText: view.lens.overlayVisible ? "\u{F06D0}" : "\u{F06D1}"
@@ -201,19 +205,36 @@ Flickable {
         Hint {
 
             theme: view
-            visible: view.canControl && view.lens.settingsKnown && !view.lens.lensEnabled
+            visible: view.canToggle && view.lens.settingsKnown && !view.lens.lensEnabled
             text: "Layer Lens is turned off in Bazecor's Preferences, so the overlay will not come up."
+        }
+
+        // A build from before the flags this works through takes one for an
+        // ordinary launch and brings up its main window. Say what is missing
+        // and where to get it, rather than offer controls that would do that.
+        Hint {
+
+            theme: view
+            visible: view.canControl && view.lens.canToggle && !view.lens.canSet
+            text: "This is an older build of Bazecor. It shows and hides the overlay from here, and takes none of the other settings. For the build that does, run install-bazecor.sh in this plugin's folder, then quit Bazecor and start it again."
         }
 
         Hint {
 
             theme: view
-            visible: view.canControl && !view.lens.settingsKnown
+            visible: view.canControl && !view.lens.canToggle
+            text: "This build of Bazecor takes nothing from here: it has none of the command-line flags this drop-down works through. The plugin's README names the build that does. The window settings below work regardless."
+        }
+
+        Hint {
+
+            theme: view
+            visible: view.canSet && !view.lens.settingsKnown
             text: "Bazecor's settings file could not be read, so its Layer Lens settings are not shown here."
         }
 
         ColumnLayout {
-            visible: view.canControl && view.lens.settingsKnown
+            visible: view.canSet && view.lens.settingsKnown
             Layout.fillWidth: true
             spacing: Style.space(4)
 
@@ -345,7 +366,7 @@ Flickable {
         SwitchRow {
 
             theme: view
-            visible: view.canControl && view.lens.settingsKnown
+            visible: view.canSet && view.lens.settingsKnown
             enabled: view.lens.runInBackground
             opacity: enabled ? 1 : 0.45
             label: "Tray icon"
@@ -371,8 +392,9 @@ Flickable {
                 onClicked: view.lens.openBazecor()
             }
 
+            // A build without the flag for it is quit from its own tray menu.
             Button {
-                visible: view.lens.bazecorRunning
+                visible: view.lens.bazecorRunning && view.lens.canSet
                 Layout.fillWidth: true
                 text: "Quit Bazecor"
                 iconText: "\u{F0425}"
