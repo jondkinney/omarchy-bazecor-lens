@@ -1,12 +1,16 @@
 # Bazecor Layer Lens
 
-Window rules for [Bazecor](https://github.com/Dygmalab/Bazecor)'s Layer Lens
-overlay, for Omarchy / Hyprland.
+[Bazecor](https://github.com/Dygmalab/Bazecor)'s Layer Lens overlay in the
+Omarchy bar: the window rules that make it behave like an overlay on Hyprland,
+and Bazecor's own Layer Lens controls beside them.
 
 Layer Lens draws your current keyboard layer on screen. On Wayland an
 application cannot float, pin, or place its own window — those are the
 compositor's to decide — so Bazecor cannot make its own overlay behave like one
 no matter what it does internally. This plugin supplies the missing half.
+
+It also carries everything in Bazecor's tray menu, so the overlay has one place
+for all of its settings, and a switch that takes Bazecor's tray icon away.
 
 ![Layer Lens overlay floating above Bazecor, with the plugin's drop-down open](preview.jpg)
 
@@ -46,6 +50,9 @@ rm ~/.local/share/applications/omarchy-bazecor-lens.desktop
 
 ## What it does
 
+The drop-down has two halves. The lower one is the overlay's window, which is
+this plugin's own work:
+
 | Setting | Default | Effect |
 |---|---|---|
 | Keep the overlay floating | on | Stops the overlay being tiled into your layout |
@@ -59,19 +66,70 @@ rm ~/.local/share/applications/omarchy-bazecor-lens.desktop
 All seven are switches in the bar drop-down; the defaults above are what most
 people will want.
 
+The upper half is Bazecor's own Layer Lens settings, the ones in its tray menu.
+They are Bazecor's to keep: the plugin asks the running Bazecor to change them
+and shows what Bazecor has saved, so they stay in step with Bazecor's
+Preferences and its tray menu.
+
+| Control | What it does |
+|---|---|
+| Show / Hide the overlay | The same as the Lens key or "Toggle Layer Lens" |
+| Resize Mode | Lets you move and resize the overlay |
+| Show on layer change | Brings the overlay up while a layer is held |
+| Display time | How long a layer change keeps it up, 1 to 10 seconds |
+| Opacity | 10% to 100% |
+| Tray icon | Whether Bazecor keeps its own icon and menu in the tray |
+| Open Bazecor | Brings up Bazecor's window, starting Bazecor if need be |
+| Quit Bazecor | Quits the running Bazecor |
+
+When Bazecor is not running, that half is a single "Start Bazecor" button. The
+window settings work either way.
+
+### Doing without Bazecor's tray icon
+
+With all of the above in the drop-down, the tray icon has nothing left that is
+only there, and the "Tray icon" switch turns it off. Bazecor takes the icon
+away itself, keeps running, and remembers the choice. Opening Bazecor again,
+from here or from the app launcher, brings its window up as before. The switch
+is greyed out while Bazecor is not set to keep running in the background,
+because it has no tray icon then.
+
+This is done in Bazecor, not by hiding the icon in Omarchy's tray, for a
+reason. Omarchy's tray knows an icon by the name it registers under, and
+Bazecor's is `chrome_status_icon_1`. That name comes from Chromium, and Bazecor
+cannot change it on the Electron it ships with (34); from Electron 41 the app's
+name is used instead. Google Chrome and every app on an older Electron register
+under the same name, so hiding Bazecor's icon there hides theirs too.
+
 ## Using it
 
 The bar icon dims while the overlay is hidden.
 
 | Action | Effect |
 |---|---|
-| Left click | Open the drop-down: show/hide, and the switches |
-| Right click | Toggle the overlay without opening anything |
+| Left click | Open the drop-down |
+| Right click | Toggle the overlay without opening anything, or start Bazecor if it is not running |
 
-Showing and hiding runs `bazecor --toggle-lens`, which reaches the running app
-through its single-instance lock — the only route in on Wayland, where a
-global shortcut registered by an application never fires. Point
-`bazecorCommand` at your binary if Bazecor is not on `PATH`.
+Everything the drop-down asks of Bazecor is a launch of `bazecor` with one
+flag, which reaches the running app through its single-instance lock — the only
+route in on Wayland, where a global shortcut registered by an application never
+fires. Point `bazecorCommand` at your binary if Bazecor is not on `PATH`.
+
+| Flag | Used for |
+|---|---|
+| `--toggle-lens` | Show / Hide the overlay |
+| `--lens-resize-mode=on\|off` | Resize Mode |
+| `--lens-auto-show=on\|off` | Show on layer change |
+| `--lens-display-time=<seconds>` | Display time |
+| `--lens-opacity=<percent>` | Opacity |
+| `--tray-icon=on\|off` | Tray icon |
+| `--quit` | Quit Bazecor |
+
+A flag is only ever sent to a Bazecor that is running. Whether one is comes from
+the lock Bazecor holds in its data directory, `~/.config/Bazecor`, and the
+settings shown come from `config.json` beside it, which the plugin reads and
+never writes. A Bazecor that keeps its data somewhere else, a Flatpak for one,
+is not seen by either.
 
 ## Launcher entry (optional)
 
@@ -116,6 +174,11 @@ neither rule matches on class alone.
 
 Hyprland 0.55+ (for the Lua configuration API), and a build of Bazecor that
 works on Wayland.
+
+Every flag above is part of the pull request below, from commit `1ee1ff90`
+on. An older build has `--toggle-lens` and none of the others: it takes one of
+them for an ordinary second launch and brings up its main window instead. With
+such a build, use only the show/hide button and the window settings.
 
 ### You need my build of Bazecor, for now
 

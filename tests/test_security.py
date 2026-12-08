@@ -28,6 +28,7 @@ def load_module(name, filename):
 installer = load_module("bazecor_installer", "install-bazecor.py")
 set_flag = load_module("bazecor_set_flag", "set-flag.py")
 resolver = load_module("bazecor_resolver", "resolve-command.py")
+status = load_module("bazecor_status", "bazecor-status.py")
 
 
 class InstallerTests(unittest.TestCase):
@@ -290,7 +291,7 @@ class SetFlagTests(unittest.TestCase):
         declared = {entry["key"] for entry in service["schema"]}
         self.assertEqual(declared, set(service["defaults"]))
         self.assertEqual(declared, set_flag.ALLOWED_KEYS)
-        panel = (ROOT / "LensPanel.qml").read_text()
+        panel = (ROOT / "LensControls.qml").read_text()
         self.assertEqual(declared, set(re.findall(r'\bkey: "(\w+)"', panel)))
         reader = (ROOT / "Service.qml").read_text()
         self.assertEqual(declared, set(re.findall(r'\bsetting\("(\w+)", true\)', reader)))
@@ -365,6 +366,127 @@ class ResolverTests(unittest.TestCase):
         self.assertLessEqual(len(value), resolver.MAX_OUTPUT_BYTES + 1)
         self.assertTrue(value.startswith(b"/"))
         self.assertEqual(value.count(b"\n"), 1)
+
+
+class StatusTests(unittest.TestCase):
+    def profile(self, root):
+        config_home = Path(root, "config")
+        (config_home / "Bazecor").mkdir(parents=True)
+        return config_home
+
+    def answer(self, config_home, argv=("bazecor-status.py",)):
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config_home)}),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(status.main(list(argv)), 0)
+        return out.getvalue()
+
+    def lock(self, config_home, target):
+        os.symlink(target, config_home / "Bazecor" / status.LOCK_NAME)
+
+    def test_a_lock_naming_a_live_process_of_ours_is_running(self):
+        with tempfile.TemporaryDirectory() as root:
+            config_home = self.profile(root)
+            self.lock(config_home, f"{status.socket.gethostname()}-{os.getpid()}")
+            self.assertEqual(self.answer(config_home), "running\n")
+
+    def test_no_lock_is_stopped(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assertEqual(self.answer(self.profile(root)), "stopped\n")
+
+    def test_a_lock_left_by_a_process_that_is_gone_is_stopped(self):
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        child.wait()
+        with tempfile.TemporaryDirectory() as root:
+            config_home = self.profile(root)
+            self.lock(config_home, f"{status.socket.gethostname()}-{child.pid}")
+            self.assertEqual(self.answer(config_home), "stopped\n")
+
+    def test_a_lock_from_another_machine_or_user_is_stopped(self):
+        with tempfile.TemporaryDirectory() as root:
+            config_home = self.profile(root)
+            self.lock(config_home, f"some-other-host-{os.getpid()}")
+            self.assertEqual(self.answer(config_home), "stopped\n")
+        if os.geteuid() != 0:
+            with tempfile.TemporaryDirectory() as root:
+                config_home = self.profile(root)
+                # Process 1 is always alive and never ours.
+                self.lock(config_home, f"{status.socket.gethostname()}-1")
+                self.assertEqual(self.answer(config_home), "stopped\n")
+
+    def test_the_lock_is_read_and_never_followed(self):
+        with tempfile.TemporaryDirectory() as root:
+            config_home = self.profile(root)
+            # A real file at the lock's name is not a lock, whatever it holds.
+            (config_home / "Bazecor" / status.LOCK_NAME).write_text(
+                f"{status.socket.gethostname()}-{os.getpid()}"
+            )
+            self.assertEqual(self.answer(config_home), "stopped\n")
+
+    def test_malformed_and_oversized_targets_are_stopped(self):
+        host = status.socket.gethostname()
+        for target in (
+            f"{host}-",
+            f"{host}-0",
+            f"{host}-{os.getpid()}x",
+            f"{host}-{os.getpid()}/../1",
+            f"{host}-99999999999",
+            "x" * (status.MAX_TARGET_BYTES + 1),
+        ):
+            with self.subTest(target=target[:40]), tempfile.TemporaryDirectory() as root:
+                config_home = self.profile(root)
+                self.lock(config_home, target)
+                self.assertEqual(self.answer(config_home), "stopped\n")
+
+    def test_arguments_and_a_relative_config_home_are_stopped(self):
+        with tempfile.TemporaryDirectory() as root:
+            config_home = self.profile(root)
+            self.lock(config_home, f"{status.socket.gethostname()}-{os.getpid()}")
+            self.assertEqual(self.answer(config_home, ("bazecor-status.py", "extra")), "stopped\n")
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": "relative", "HOME": "also-relative"}),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(status.main(["bazecor-status.py"]), 0)
+        self.assertEqual(out.getvalue(), "stopped\n")
+
+    def test_the_script_itself_runs_and_says_one_word(self):
+        with tempfile.TemporaryDirectory() as root:
+            config_home = self.profile(root)
+            self.lock(config_home, f"{status.socket.gethostname()}-{os.getpid()}")
+            completed = subprocess.run(
+                [ROOT / "bazecor-status.py"],
+                env={**os.environ, "XDG_CONFIG_HOME": str(config_home)},
+                stdout=subprocess.PIPE,
+                check=False,
+            )
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout, b"running\n")
+
+
+class FlagTests(unittest.TestCase):
+    def test_the_panel_only_ever_sends_flags_bazecor_is_known_to_take(self):
+        # The flags are assembled in LensBackend.qml from fixed names. Each
+        # one written there has to be one of these, or Bazecor would take it
+        # for an ordinary launch and open its main window.
+        backend = (ROOT / "LensBackend.qml").read_text()
+        sent = set(re.findall(r'"(--[a-z-]+)=?"', backend))
+        self.assertEqual(
+            sent,
+            {
+                "--toggle-lens",
+                "--quit",
+                "--hidden",
+                "--lens-resize-mode",
+                "--lens-auto-show",
+                "--lens-display-time",
+                "--lens-opacity",
+                "--tray-icon",
+            },
+        )
 
 
 if __name__ == "__main__":

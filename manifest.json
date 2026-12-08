@@ -80,7 +80,7 @@
   },
   "barWidget": {
     "displayName": "Bazecor Layer Lens",
-    "description": "Toggle Bazecor's Layer Lens overlay; right click for its settings.",
+    "description": "Bazecor's Layer Lens: show and hide the overlay, change its settings, and set how its window behaves. Right click toggles the overlay.",
     "category": "System",
     "allowMultiple": false,
     "defaultSection": "right",
