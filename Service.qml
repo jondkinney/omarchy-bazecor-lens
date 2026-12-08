@@ -19,17 +19,65 @@ Item {
 
     readonly property string pluginId: "io.github.jondkinney.bazecor-lens"
 
+    // shell.json as last read from disk, or null if it could not be read.
+    //
+    // The settings are read from the file rather than from `shell` because what
+    // the shell hands a third-party plugin is not dependable for this. Today it
+    // is a scoped stand-in (PluginShellApi) with no shellConfig at all, so the
+    // old lookup found nothing and every switch silently stayed at its default.
+    // Its barConfig does hold our entry, but the shell refreshes it from inside
+    // its own shellConfig handler, before its bar config has caught up — so a
+    // change arrives one save late, and a switch acts on the flip before last.
+    // The file is what set-flag.py writes, and it is never behind.
+    property var fileConfig: null
+
+    readonly property int maximumConfigCharacters: 8 * 1024 * 1024
+
+    // Same place set-flag.py writes to.
+    readonly property string configPath:
+        (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config"))
+        + "/omarchy/shell.json"
+
+    function readConfig(raw) {
+        var parsed = null
+        if (typeof raw === "string" && raw.length <= maximumConfigCharacters) {
+            try {
+                parsed = JSON.parse(raw)
+            } catch (e) {
+                parsed = null
+            }
+        }
+        fileConfig = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? parsed : null
+    }
+
+    FileView {
+        id: configFile
+        path: root.configPath
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.readConfig(text())
+        onLoadFailed: root.fileConfig = null
+    }
+
     readonly property var settings: {
-        var cfg = shell && shell.shellConfig ? shell.shellConfig : null
-        if (!cfg)
-            return ({})
+        // The file when it can be read; failing that, whatever the shell gave
+        // us — barConfig on a current shell, the whole shellConfig on an older
+        // one that handed over itself.
+        var cfg = fileConfig
+        if (!cfg && shell && shell.shellConfig)
+            cfg = shell.shellConfig
+        var barCfg = cfg ? cfg.bar : (shell ? shell.barConfig : null)
         // Our entry lives wherever the plugin is enabled from. A plain service
         // is listed in plugins[]; declaring a bar widget as well moves it into
         // bar.layout.<section>, which is what enables it — so look in both, and
         // keep working whichever way it was set up.
-        var pools = [cfg.plugins]
-        if (cfg.bar && cfg.bar.layout)
-            pools.push(cfg.bar.layout.left, cfg.bar.layout.center, cfg.bar.layout.right)
+        var pools = []
+        if (cfg)
+            pools.push(cfg.plugins)
+        if (barCfg && barCfg.layout)
+            pools.push(barCfg.layout.left, barCfg.layout.center, barCfg.layout.right)
         for (var p = 0; p < pools.length; p++) {
             var list = pools[p]
             if (!list)
@@ -53,6 +101,19 @@ Item {
     property bool pinOverlay: setting("pinOverlay", true) === true
     property bool themedBorder: setting("themedBorder", true) === true
     property bool rememberPosition: setting("rememberPosition", true) === true
+    // Hyprland focuses every window as it maps, and Bazecor maps the overlay
+    // afresh each time it shows it. Left alone, the keys pressed while Lens is
+    // up — the very layer it is there to show — go to Lens, not to your work.
+    // Bazecor cannot decline that focus: a window asking not to be focusable,
+    // shown inactive and click-through, was still focused when tested.
+    property bool noInitialFocus: setting("noInitialFocus", true) === true
+    // Two things the desktop adds to a floating, see-through window, neither of
+    // which suits an overlay: Omarchy's titlebar across the top, and a blur of
+    // whatever is behind it — which hides the very screen it is meant to sit
+    // over. Without them the overlay is only what Bazecor draws, at the
+    // opacity set in Bazecor.
+    property bool noTitlebar: setting("noTitlebar", true) === true
+    property bool noBlur: setting("noBlur", true) === true
 
     // Last place the overlay was seen. Bazecor hides Layer Lens by unmapping its
     // window, and a Wayland client cannot ask to be put anywhere, so without
@@ -74,6 +135,8 @@ Item {
         return '
 local floatOverlay, pinOverlay = ' + (floatOverlay ? "true" : "false") + ', ' + (pinOverlay ? "true" : "false") + '
 local themedBorder = ' + (themedBorder ? "true" : "false") + '
+local noInitialFocus = ' + (noInitialFocus ? "true" : "false") + '
+local noTitlebar, noBlur = ' + (noTitlebar ? "true" : "false") + ', ' + (noBlur ? "true" : "false") + '
 local overlayTitle, mainTitle = "' + overlayTitle + '", "' + mainTitle + '"
 
 -- Gradient tables hold "0xAARRGGBB" strings; border_color wants "rgba(rrggbbaa)".
@@ -100,7 +163,17 @@ local overlayRule = {
   float = floatOverlay,
   pin = pinOverlay,
   border_color = border,
+  -- Only the focus a window is handed as it maps. Stated when off as well,
+  -- like everything else here, or an earlier pass would keep applying.
+  no_initial_focus = noInitialFocus,
+  no_blur = noBlur,
 }
+-- Omarchy draws its titlebars with the hyprbars plugin, and this property only
+-- exists while that is loaded. Naming it on a desktop without titlebars would
+-- make the whole rule an error and take the float and pin down with it.
+if hl.plugin and hl.plugin.hyprbars then
+  overlayRule["hyprbars:no_bar"] = noTitlebar
+end
 ' + ((rememberPosition && lastX >= 0)
         ? 'overlayRule.move = "' + lastX + ' ' + lastY + '"\n'
         : '') + 'hl.window_rule(overlayRule)
@@ -231,6 +304,9 @@ end
     onFloatOverlayChanged: applySoon()
     onPinOverlayChanged: applySoon()
     onThemedBorderChanged: applySoon()
+    onNoInitialFocusChanged: applySoon()
+    onNoTitlebarChanged: applySoon()
+    onNoBlurChanged: applySoon()
 
     Connections {
         target: Hyprland

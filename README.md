@@ -52,8 +52,11 @@ rm ~/.local/share/applications/omarchy-bazecor-lens.desktop
 | Overlay follows you across workspaces | on | Pins it, so it is visible wherever you are |
 | Border in your theme colour | on | Themed border while focused, none when not |
 | Keep the Bazecor window on its own workspace | on | Only the overlay follows you |
+| Leave keyboard focus where it is | on | The overlay no longer takes your typing each time it appears |
+| No title bar on the overlay | on | Leaves off the bar Omarchy puts on floating windows |
+| No blur behind the overlay | on | What is under the overlay stays as sharp as its opacity allows |
 
-All four are switches in the bar drop-down; the defaults above are what most
+All seven are switches in the bar drop-down; the defaults above are what most
 people will want.
 
 ## Using it

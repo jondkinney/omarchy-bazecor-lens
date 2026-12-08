@@ -21,7 +21,10 @@
       "floatOverlay": true,
       "pinOverlay": true,
       "themedBorder": true,
-      "rememberPosition": true
+      "rememberPosition": true,
+      "noInitialFocus": true,
+      "noTitlebar": true,
+      "noBlur": true
     },
     "schema": [
       {
@@ -51,6 +54,27 @@
         "label": "Reopen the overlay where you left it",
         "defaultValue": true,
         "description": "Bazecor hides Layer Lens by unmapping its window, and a Wayland app cannot ask to be placed anywhere, so the compositor otherwise picks a new spot each time. This watches where you put it and puts it back."
+      },
+      {
+        "key": "noInitialFocus",
+        "type": "boolean",
+        "label": "Leave keyboard focus where it is",
+        "defaultValue": true,
+        "description": "Hyprland gives keyboard focus to every window as it appears, and Bazecor's overlay appears afresh each time it is shown, so without this your typing goes to the overlay instead of the window you were working in. Bazecor cannot decline that focus itself, so the rule lives here."
+      },
+      {
+        "key": "noTitlebar",
+        "type": "boolean",
+        "label": "No title bar on the overlay",
+        "defaultValue": true,
+        "description": "Omarchy puts a title bar on every floating window. On the overlay it is a strip of window controls across the top of a picture of your keyboard, so it is left off, as it is for Omarchy's own overlays."
+      },
+      {
+        "key": "noBlur",
+        "type": "boolean",
+        "label": "No blur behind the overlay",
+        "defaultValue": true,
+        "description": "Hyprland blurs whatever sits behind a see-through window. For an overlay that hides the screen it is floating over, so it is turned off and the overlay shows at the opacity set in Bazecor and nothing more."
       }
     ]
   },

@@ -97,6 +97,12 @@ Panel {
     readonly property color dim: Qt.darker(foreground, 1.55)
     readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
+    // The bar sizes each widget slot from its item's implicit size, and Panel
+    // is a bare Item whose implicit size stays 0 -- without this the icon
+    // renders into a zero-width slot at shell start and never appears.
+    implicitWidth: button.implicitWidth
+    implicitHeight: button.implicitHeight
+
     function refreshVisible() {
         Hyprland.refreshToplevels()
         var model = Hyprland.toplevels
@@ -191,7 +197,10 @@ Panel {
         bar: root.bar
         open: root.opened
         contentWidth: panel.fittedContentWidth(Style.space(360))
-        contentHeight: panel.fittedContentHeight(content.implicitHeight, Style.space(520))
+        // Seven switches with a wrapped hint each come to more than the 520
+        // this used to stop at, and nothing here scrolls: a lower cap would
+        // just cut the last switch off. The screen still bounds it.
+        contentHeight: panel.fittedContentHeight(content.implicitHeight, Style.space(760))
 
         ColumnLayout {
             id: content
@@ -268,6 +277,21 @@ Panel {
                         key: "rememberPosition",
                         label: "Reopen where you left it",
                         hint: "Wayland lets no app place its own window, so the compositor is told"
+                    },
+                    {
+                        key: "noInitialFocus",
+                        label: "Leave keyboard focus alone",
+                        hint: "Otherwise the overlay takes your typing each time it appears"
+                    },
+                    {
+                        key: "noTitlebar",
+                        label: "No title bar",
+                        hint: "Leaves off the bar Omarchy puts on floating windows"
+                    },
+                    {
+                        key: "noBlur",
+                        label: "No blur behind it",
+                        hint: "Keeps what is under the overlay sharp"
                     }
                 ]
 

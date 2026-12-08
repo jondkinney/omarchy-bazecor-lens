@@ -23,7 +23,15 @@ import stat
 import sys
 
 PLUGIN_ID = "io.github.jondkinney.bazecor-lens"
-ALLOWED_KEYS = {"floatOverlay", "pinOverlay", "themedBorder", "rememberPosition"}
+ALLOWED_KEYS = {
+    "floatOverlay",
+    "pinOverlay",
+    "themedBorder",
+    "rememberPosition",
+    "noInitialFocus",
+    "noTitlebar",
+    "noBlur",
+}
 # A shell config is a few kilobytes. This only exists so a pathological file
 # cannot be read into memory unbounded.
 MAX_BYTES = 8 * 1024 * 1024

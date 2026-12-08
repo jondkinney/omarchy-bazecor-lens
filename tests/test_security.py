@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
@@ -280,6 +281,19 @@ class SetFlagTests(unittest.TestCase):
                 set_flag.main(["set-flag.py", "floatOverlay", "false"])
             self.assertFalse(json.loads(path.read_text())["plugins"][0]["floatOverlay"])
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o644)
+
+    def test_every_switch_is_wired_everywhere(self):
+        # A switch exists in four places: the manifest, the panel that shows
+        # it, the helper allowed to write it, and the service that reads it.
+        # One missed and the switch silently does nothing.
+        service = json.loads((ROOT / "manifest.json").read_text())["service"]
+        declared = {entry["key"] for entry in service["schema"]}
+        self.assertEqual(declared, set(service["defaults"]))
+        self.assertEqual(declared, set_flag.ALLOWED_KEYS)
+        panel = (ROOT / "LensPanel.qml").read_text()
+        self.assertEqual(declared, set(re.findall(r'\bkey: "(\w+)"', panel)))
+        reader = (ROOT / "Service.qml").read_text()
+        self.assertEqual(declared, set(re.findall(r'\bsetting\("(\w+)", true\)', reader)))
 
     def test_rejects_unsafe_config_mode(self):
         with tempfile.TemporaryDirectory() as root:
